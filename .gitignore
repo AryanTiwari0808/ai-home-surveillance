@@ -10,6 +10,7 @@ clips/
 *.avi
 # ...except the demo's sample clips (stock footage, credited in demo/samples/CREDITS.md)
 !demo/samples/*.mp4
+!demo-web/samples/*.mp4
 
 # --- added: more environments ---
 .venv/
@@ -28,6 +29,8 @@ recordings/
 # --- added: model weights (downloaded automatically by ultralytics) ---
 *.pt
 *.onnx
+# ...except the browser demo's model (needed by the web page; recreate with demo-web/export_model.py)
+!demo-web/yolov8n.onnx
 
 # --- added: logs ---
 *.log

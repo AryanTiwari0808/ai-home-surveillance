@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Home Surveillance: Person Detection Demo</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- ONNX Runtime Web runs the YOLOv8n model inside the browser (WebGPU, or WebAssembly on CPU) -->
+  <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.all.min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>🎥 AI Home Surveillance: Person Detection Demo</h1>
+    <p>
+      The detection part of my home surveillance system: <strong>YOLOv8-nano</strong> finds people in a video.
+      It runs <strong>entirely in your browser</strong>, so your video is never uploaded anywhere.
+      The real system runs this on live camera streams and sends Telegram alerts; those parts are not in this demo.
+      <a href="https://github.com/AryanTiwari0808/ai-home-surveillance" target="_blank" rel="noopener">Source code on GitHub</a>
+    </p>
+  </header>
+
+  <main>
+    <section class="controls">
+      <label for="sample">Pick a sample clip</label>
+      <select id="sample"></select>
+
+      <label for="upload">…or use your own video (first 15 s, max 50 MB)</label>
+      <input type="file" id="upload" accept="video/*">
+
+      <label for="conf">Confidence threshold: <output id="confValue">0.50</output></label>
+      <input type="range" id="conf" min="0.1" max="0.9" step="0.05" value="0.5">
+      <small>Higher = fewer but surer detections. Lower = catches more, with more false alarms.
+        Changing it updates the result instantly.</small>
+
+      <button id="run" disabled>Loading model…</button>
+      <button id="replay" class="secondary" disabled>▶ Replay</button>
+      <a id="download" class="button secondary hidden" download="annotated.webm">⬇ Download annotated video</a>
+
+      <div class="progress"><div id="bar"></div></div>
+      <p id="status">Loading the YOLOv8n model (12 MB)…</p>
+    </section>
+
+    <section class="output">
+      <canvas id="view" width="640" height="360"></canvas>
+      <table id="summary" class="hidden"><tbody></tbody></table>
+    </section>
+  </main>
+
+  <footer>
+    Model: YOLOv8n (Ultralytics, AGPL-3.0), exported to ONNX. Sample clips from Pexels, see
+    <a href="samples/CREDITS.md" target="_blank">samples/CREDITS.md</a>.
+  </footer>
+
+  <!-- frame source for the canvas (not shown itself) -->
+  <video id="video" muted playsinline crossorigin="anonymous" class="frame-source"></video>
+  <script src="app.js"></script>
+</body>
+</html>

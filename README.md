@@ -3,6 +3,11 @@
 Real-time AI surveillance system that turns any existing CCTV/DVR setup 
 into an intelligent monitoring system using YOLOv8 object detection.
 
+![YOLOv8n person detection on a sample clip](docs/demo.gif)
+
+**▶ Live demo:** [huggingface.co/spaces/AryanTiwari0808/ai-home-surveillance-demo](https://huggingface.co/spaces/AryanTiwari0808/ai-home-surveillance-demo)
+(runs in your browser; your video is never uploaded)
+
 ## Features
 - Live RTSP stream processing from multiple cameras simultaneously
 - YOLOv8 person detection with instant Telegram alerts
@@ -19,9 +24,33 @@ RTSP Protocol, Threading
 ## Setup
 1. Clone this repository
 2. Install dependencies: pip install -r requirements.txt
-3. Copy config.example.py to config.py
-4. Add your Telegram bot token and camera RTSP URLs to config.py
+3. Copy `.env.example` to `.env`
+4. Fill in your Telegram bot token, chat ID and DVR login in `.env`
+   (`.env` is git-ignored, so secrets never reach GitHub; `config.py` reads them from there)
 5. Run: python main.py
+
+## Try the detection without cameras
+Two demos show only the person-detection part, with no cameras, RTSP or Telegram needed:
+
+| Demo | Folder | Runs on |
+|---|---|---|
+| **Browser demo** (the live demo above) | [`demo-web/`](demo-web/) | the visitor's device: WebGPU, or CPU via WebAssembly ([ONNX Runtime Web](https://onnxruntime.ai/)) |
+| **Gradio app** | [`demo/`](demo/) | your PC (Python, CPU) |
+
+Run the Gradio app locally (Windows PowerShell):
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r demo\requirements.txt
+cd demo
+python app.py          # then open http://127.0.0.1:7860
+```
+
+Run the browser demo locally:
+```powershell
+cd demo-web
+python -m http.server 8000   # then open http://127.0.0.1:8000
+```
 
 ## Requirements
 - Python 3.8+
