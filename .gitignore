@@ -8,6 +8,8 @@ config.example.py
 clips/
 *.mp4
 *.avi
+# ...except the demo's sample clips (stock footage, credited in demo/samples/CREDITS.md)
+!demo/samples/*.mp4
 
 # --- added: more environments ---
 .venv/

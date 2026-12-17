@@ -1,0 +1,13 @@
+# Packages for the public demo (Hugging Face Space or local).
+# Use the CPU-only build of PyTorch: a much smaller download, and the free Space has no GPU.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.12.0
+torchvision==0.27.0
+
+ultralytics==8.4.51
+# Headless = OpenCV without GUI windows (servers have no screen).
+# Note: ultralytics also pulls in full opencv-python; packages.txt adds the
+# Linux library it needs, so either build works on the Space.
+opencv-python-headless==4.13.0.92
+imageio-ffmpeg==0.8.2   # writes browser-playable H.264 MP4 (bundles its own ffmpeg)
+gradio==6.33.1
