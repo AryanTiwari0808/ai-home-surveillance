@@ -1,0 +1,41 @@
+venv/
+__pycache__/
+*.pyc
+# config.py now holds no secrets (reads .env), so it IS committed.
+config_local_backup.py
+# replaced by .env.example; old file kept on disk only
+config.example.py
+clips/
+*.mp4
+*.avi
+
+# --- added: more environments ---
+.venv/
+env/
+
+# --- added: secrets ---
+.env
+*.env
+!.env.example
+
+# --- added: recordings and video ---
+recordings/
+*.mkv
+*.mov
+
+# --- added: model weights (downloaded automatically by ultralytics) ---
+*.pt
+*.onnx
+
+# --- added: logs ---
+*.log
+logs/
+
+# --- added: IDE / OS ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# --- added: contains hardcoded DVR credentials (line 6); keep out until fixed ---
+test_clip.py
