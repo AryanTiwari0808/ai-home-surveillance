@@ -1,0 +1,13 @@
+# Python packages for the surveillance system (versions tested in my venv).
+# Install:  pip install -r requirements.txt
+# Also needs ffmpeg installed on the system (used by clipper.py to fetch DVR recordings).
+#
+# torch / torchvision are installed automatically by ultralytics.
+# For an NVIDIA GPU, install the CUDA build of torch first: https://pytorch.org/get-started/locally/
+
+ultralytics==8.4.51
+opencv-python==4.13.0.92
+numpy==2.4.5
+requests==2.34.2
+python-telegram-bot==22.7
+python-dotenv==1.2.4
