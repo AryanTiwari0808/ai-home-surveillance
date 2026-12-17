@@ -1,15 +1,48 @@
+"""
+Live camera pipeline: four kinds of threads, each with one job.
+
+  capture thread x N  -> keeps the latest raw frame of each camera
+  inference thread    -> runs YOLO (detect) on the latest frames, keeps annotated frames,
+                         and queues an alert when a person is found
+  alert thread        -> sends queued alerts (Telegram upload can take seconds)
+  main thread         -> only builds the grid and shows the window
+                         (cv2.imshow must run on the main thread)
+
+So a slow Telegram upload or a slow YOLO frame never freezes the display.
+"""
 import cv2
+import queue
 import threading
+import time
 import numpy as np
 from datetime import datetime
 from config import RTSP_STREAMS
 from detector import detect
 
+CELL_SIZE        = (640, 360)  # each camera tile in the grid
+RECONNECT_DELAY  = 1.0         # seconds to wait before reconnecting a dropped camera
+ALERT_QUEUE_SIZE = 10          # if Telegram is down, extra alerts are dropped, not piled up
+
+# capture threads -> inference thread (one lock per camera)
 frames = [None] * len(RTSP_STREAMS)
 locks  = [threading.Lock() for _ in RTSP_STREAMS]
 
-alert_callback = None  # will be set by main.py later
+# inference thread -> main (display) thread
+annotated      = [None] * len(RTSP_STREAMS)
+annotated_lock = threading.Lock()
 
+# inference thread -> alert thread
+alert_queue = queue.Queue(maxsize=ALERT_QUEUE_SIZE)
+
+stop_event = threading.Event()  # set when the user presses Q
+ai_fps     = 0.0                # frames analysed per second (shown on the status tile)
+
+
+def _label(labels, i):
+    return labels[i] if i < len(labels) else f"CAM {i+1}"
+
+
+# ── capture thread: one per camera ────────────────────────────
 def capture_stream(index, url):
     cap = cv2.VideoCapture(url)
     if not cap.isOpened():
@@ -17,36 +50,78 @@ def capture_stream(index, url):
         print(f"[CAM {index+1}] ❌ Could not open stream (check DVR_IP / DVR_USER / DVR_PASS in .env)")
         return
     print(f"[CAM {index+1}] ✅ Stream connected")
-    while True:
+    while not stop_event.is_set():
         ret, frame = cap.read()
         if not ret:
-            print(f"[CAM {index+1}] ⚠ Frame grab failed, retrying...")
+            print(f"[CAM {index+1}] ⚠ Frame grab failed, retrying in {RECONNECT_DELAY:.0f}s...")
+            time.sleep(RECONNECT_DELAY)  # don't spin a CPU core while the camera is down
             cap.open(url)
             continue
         with locks[index]:
             frames[index] = frame
+    cap.release()
 
-def build_grid(frame_list, labels):
+
+# ── inference thread: the only place detect() runs ───────────
+# (so the YOLO model and the alert cooldown in detector.py are never shared between threads)
+def inference_loop(labels):
+    global ai_fps
+    while not stop_event.is_set():
+        started   = time.perf_counter()
+        processed = 0
+        for i in range(len(RTSP_STREAMS)):
+            with locks[i]:
+                frame = frames[i].copy() if frames[i] is not None else None
+            if frame is None:
+                continue
+
+            cell = cv2.resize(frame, CELL_SIZE)
+            cell, person_detected, should_alert = detect(cell, i)
+            with annotated_lock:
+                annotated[i] = cell
+            processed += 1
+
+            if should_alert:
+                try:
+                    alert_queue.put_nowait((i, _label(labels, i), cell.copy()))
+                except queue.Full:
+                    print(f"[ALERT] ⚠ Alert queue full, dropped alert for CAM {i+1}")
+
+        if processed == 0:
+            time.sleep(0.05)  # no camera connected yet
+            continue
+        ai_fps = processed / (time.perf_counter() - started)
+
+
+# ── alert thread: sends alerts without blocking anything else ─
+def alert_worker(on_alert):
+    while not stop_event.is_set():
+        try:
+            camera_index, label, frame = alert_queue.get(timeout=0.5)
+        except queue.Empty:
+            continue
+        try:
+            on_alert(camera_index, label, frame)
+        except Exception as e:
+            print(f"[ALERT] ❌ Alert failed: {e}")
+
+
+# ── main thread: display only ─────────────────────────────────
+def build_grid(labels):
     cells = []
-    for i, frame in enumerate(frame_list):
+    for i in range(len(RTSP_STREAMS)):
+        with annotated_lock:
+            frame = annotated[i].copy() if annotated[i] is not None else None
         if frame is None:
-            cell = np.zeros((360, 640, 3), dtype=np.uint8)
+            cell = np.zeros((CELL_SIZE[1], CELL_SIZE[0], 3), dtype=np.uint8)
             cv2.putText(cell, f"CAM {i+1} - connecting...",
                         (180, 180), cv2.FONT_HERSHEY_SIMPLEX,
                         0.8, (100, 100, 100), 2)
         else:
-            cell = cv2.resize(frame, (640, 360))
+            cell = frame
 
-            # run AI detection on this frame
-            cell, person_detected, should_alert = detect(cell, i)
-
-            # trigger alert callback if needed
-            if should_alert and alert_callback:
-                alert_callback(i, labels[i], cell.copy())
-
-        label     = labels[i] if i < len(labels) else f"CAM {i+1}"
         timestamp = datetime.now().strftime("%H:%M:%S")
-        cv2.putText(cell, f"CAM {i+1} | {label}",
+        cv2.putText(cell, f"CAM {i+1} | {_label(labels, i)}",
                     (10, 28), cv2.FONT_HERSHEY_SIMPLEX,
                     0.7, (0, 255, 0), 2)
         cv2.putText(cell, timestamp,
@@ -54,15 +129,18 @@ def build_grid(frame_list, labels):
                     0.55, (200, 200, 200), 1)
         cells.append(cell)
 
-    status = np.zeros((360, 640, 3), dtype=np.uint8)
+    status = np.zeros((CELL_SIZE[1], CELL_SIZE[0], 3), dtype=np.uint8)
     cv2.putText(status, "AI SURVEILLANCE",
-                (160, 120), cv2.FONT_HERSHEY_SIMPLEX,
+                (160, 100), cv2.FONT_HERSHEY_SIMPLEX,
                 0.9, (255, 255, 255), 2)
     cv2.putText(status, "System: ARMED",
-                (220, 180), cv2.FONT_HERSHEY_SIMPLEX,
+                (220, 160), cv2.FONT_HERSHEY_SIMPLEX,
                 0.7, (0, 255, 0), 2)
+    cv2.putText(status, f"AI: {ai_fps:.1f} frames/s",
+                (215, 210), cv2.FONT_HERSHEY_SIMPLEX,
+                0.6, (0, 200, 255), 1)
     cv2.putText(status, datetime.now().strftime("%d %b %Y"),
-                (240, 240), cv2.FONT_HERSHEY_SIMPLEX,
+                (240, 255), cv2.FONT_HERSHEY_SIMPLEX,
                 0.6, (150, 150, 150), 1)
     cv2.putText(status, "Press Q to quit",
                 (230, 320), cv2.FONT_HERSHEY_SIMPLEX,
@@ -73,36 +151,33 @@ def build_grid(frame_list, labels):
     row2 = np.hstack(cells[2:4])
     return np.vstack([row1, row2])
 
-def start_streams(labels=None, on_alert=None):
-    global alert_callback
-    alert_callback = on_alert
 
+def start_streams(labels=None, on_alert=None):
     if labels is None:
         labels = [f"Camera {i+1}" for i in range(len(RTSP_STREAMS))]
 
-    threads = []
     for i, url in enumerate(RTSP_STREAMS):
-        t = threading.Thread(target=capture_stream, args=(i, url), daemon=True)
-        t.start()
-        threads.append(t)
+        threading.Thread(target=capture_stream, args=(i, url),
+                         name=f"capture-{i+1}", daemon=True).start()
+    threading.Thread(target=inference_loop, args=(labels,),
+                     name="inference", daemon=True).start()
+    if on_alert:
+        threading.Thread(target=alert_worker, args=(on_alert,),
+                         name="alert", daemon=True).start()
 
     print("\n[GRID] Opening display window — press Q to quit\n")
 
     while True:
-        current_frames = []
-        for i in range(len(RTSP_STREAMS)):
-            with locks[i]:
-                f = frames[i].copy() if frames[i] is not None else None
-            current_frames.append(f)
-
-        grid  = build_grid(current_frames, labels)
+        grid    = build_grid(labels)
         display = cv2.resize(grid, (1280, 720))
         cv2.imshow("AI Surveillance", display)
 
-        if cv2.waitKey(1) & 0xFF == ord('q'):
+        if cv2.waitKey(30) & 0xFF == ord('q'):  # ~30 fps is plenty for a monitor view
             break
 
+    stop_event.set()  # tells all threads to finish
     cv2.destroyAllWindows()
+
 
 if __name__ == "__main__":
     start_streams(labels=["Front Door", "Gate", "Backyard"])

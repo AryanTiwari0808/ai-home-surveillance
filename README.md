@@ -56,3 +56,11 @@ python -m http.server 8000   # then open http://127.0.0.1:8000
 - Python 3.8+
 - RTSP-capable CCTV/DVR system
 - Telegram Bot Token
+
+## License
+Copyright (C) 2026 Aryan Tiwari. Licensed under the
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+
+This project uses [Ultralytics YOLOv8](https://github.com/ultralytics/ultralytics), which is
+also AGPL-3.0. Sample clips in `demo/samples` and `demo-web/samples` are from Pexels under the
+[Pexels License](https://www.pexels.com/license/) (see `CREDITS.md` there), not AGPL.

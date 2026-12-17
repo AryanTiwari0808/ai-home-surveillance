@@ -6,6 +6,7 @@ colorTo: gray
 sdk: static
 app_file: index.html
 pinned: false
+license: agpl-3.0
 short_description: YOLOv8n person detection running in your browser
 ---
 
