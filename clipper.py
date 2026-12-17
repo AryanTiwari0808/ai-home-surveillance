@@ -1,7 +1,15 @@
 import subprocess
 import os
+import re
 from datetime import datetime, timedelta
 from config import DVR_IP, DVR_USER, DVR_PASS, CLIP_DURATION
+
+
+def _redact(text):
+    """Hide DVR credentials before printing. ffmpeg errors and subprocess timeouts
+    repeat the full RTSP URL, which contains the username and password."""
+    text = re.sub(r"rtsp://[^@\s/]+@", "rtsp://***:***@", str(text))
+    return text.replace(DVR_PASS, "***") if DVR_PASS else text
 
 def fetch_clip(channel, date_str, time_str):
     """
@@ -48,9 +56,9 @@ def fetch_clip(channel, date_str, time_str):
             print(f"[CLIPPER] ✅ Clip saved: {output_path} ({size_mb:.1f} MB)")
             return output_path
         else:
-            print(f"[CLIPPER] ❌ FFmpeg failed:\n{result.stderr[-400:]}")
+            print(f"[CLIPPER] ❌ FFmpeg failed:\n{_redact(result.stderr)[-400:]}")
             return None
 
     except Exception as e:
-        print(f"[CLIPPER] ❌ Exception: {e}")
+        print(f"[CLIPPER] ❌ Exception: {_redact(e)}")
         return None

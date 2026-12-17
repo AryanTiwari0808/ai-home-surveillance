@@ -13,7 +13,8 @@ alert_callback = None  # will be set by main.py later
 def capture_stream(index, url):
     cap = cv2.VideoCapture(url)
     if not cap.isOpened():
-        print(f"[CAM {index+1}] ❌ Could not open stream: {url}")
+        # never print the URL: it contains the DVR username and password
+        print(f"[CAM {index+1}] ❌ Could not open stream (check DVR_IP / DVR_USER / DVR_PASS in .env)")
         return
     print(f"[CAM {index+1}] ✅ Stream connected")
     while True:

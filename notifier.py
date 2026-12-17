@@ -197,22 +197,29 @@ def start_bot():
 
     app = ApplicationBuilder().token(TELEGRAM_BOT_TOKEN).build()
 
+    # Only answer the owner's chat. Without this, anyone who finds the bot could
+    # trigger /fetch (DVR downloads) and /status. Messages from other chats are ignored.
+    try:
+        owner_only = filters.Chat(chat_id=int(TELEGRAM_CHAT_ID))
+    except ValueError:
+        raise RuntimeError("TELEGRAM_CHAT_ID in .env must be your numeric chat ID (e.g. 123456789).")
+
     fetch_handler = ConversationHandler(
-        entry_points=[CommandHandler("fetch", fetch_start)],
+        entry_points=[CommandHandler("fetch", fetch_start, filters=owner_only)],
         states={
             PICK_DATE:   [
                 CallbackQueryHandler(pick_date, pattern="^date_"),
-                MessageHandler(filters.TEXT & ~filters.COMMAND, pick_date_custom)
+                MessageHandler(owner_only & filters.TEXT & ~filters.COMMAND, pick_date_custom)
             ],
             PICK_CAMERA: [CallbackQueryHandler(pick_camera, pattern="^cam_")],
-            PICK_TIME:   [MessageHandler(filters.TEXT & ~filters.COMMAND, pick_time)],
+            PICK_TIME:   [MessageHandler(owner_only & filters.TEXT & ~filters.COMMAND, pick_time)],
         },
-        fallbacks=[CommandHandler("cancel", cancel)],
+        fallbacks=[CommandHandler("cancel", cancel, filters=owner_only)],
         per_message=False,
     )
 
     app.add_handler(fetch_handler)
-    app.add_handler(CommandHandler("status", status))
+    app.add_handler(CommandHandler("status", status, filters=owner_only))
 
     print("[BOT] ✅ Telegram bot started")
     print("[BOT] Commands: /fetch — get recording | /status — check system | /cancel — stop fetch")
