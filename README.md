@@ -8,6 +8,8 @@ into an intelligent monitoring system using YOLOv8 object detection.
 **▶ Live demo:** [huggingface.co/spaces/AryanTiwari0808/ai-home-surveillance-demo](https://huggingface.co/spaces/AryanTiwari0808/ai-home-surveillance-demo)
 (runs in your browser; your video is never uploaded)
 
+**📄 Full project report:** [docs/PROJECT_REPORT.md](docs/PROJECT_REPORT.md) (architecture, security, performance, challenges)
+
 ## Features
 - Live RTSP stream processing from multiple cameras simultaneously
 - YOLOv8 person detection with instant Telegram alerts
