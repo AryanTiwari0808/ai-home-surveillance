@@ -288,7 +288,7 @@ Needs FFmpeg installed for `/fetch`.
   uses a variable that was never created.
 - **The threaded pipeline** has been tested with sample videos, not yet with the live cameras.
 - **The browser demo** was tested in Chrome. Firefox and Safari use the slower CPU fallback.
-- **Raspberry Pi** deployment is a goal but has not been tested yet.
+- **Raspberry Pi:** an earlier version ran on a Raspberry Pi 4 for about 3-4 months. It is currently offline because of problems with the Pi.
 - **Ideas:** night-time sensitivity settings, detection zones per camera,
   a simple web dashboard, and automated tests.
 
