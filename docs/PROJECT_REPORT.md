@@ -261,6 +261,7 @@ ai-surveillance/
 ├── requirements.txt
 ├── demo/                # Gradio demo (run locally)
 ├── demo-web/            # browser demo (deployed to Hugging Face)
+├── deploy/              # installs the auto-start service on a Raspberry Pi
 ├── docs/                # demo GIF and this report
 └── LICENSE              # AGPL-3.0
 ```
@@ -278,6 +279,8 @@ copy .env.example .env      # then fill in your Telegram and DVR details
 python main.py              # press Q in the window to quit
 ```
 Needs FFmpeg installed for `/fetch`.
+
+**Raspberry Pi (starts at boot, restarts after a crash):** `bash deploy/install_service.sh`
 
 **Gradio demo:** `pip install -r demo\requirements.txt`, then `cd demo` and `python app.py`, and open http://127.0.0.1:7860
 

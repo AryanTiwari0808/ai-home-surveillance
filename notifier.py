@@ -320,4 +320,5 @@ def start_bot():
     print("[BOT] Commands: /fetch — get recording | /status — check system | /cancel — stop fetch")
 
     # bootstrap_retries=-1: if the internet is down at startup, keep trying instead of giving up
-    loop.run_until_complete(app.run_polling(bootstrap_retries=-1))
+    # stop_signals=None: signal handlers only work in the main thread, and on Linux setting them here crashes
+    loop.run_until_complete(app.run_polling(bootstrap_retries=-1, stop_signals=None))

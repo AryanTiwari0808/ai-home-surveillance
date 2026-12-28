@@ -11,7 +11,9 @@ Live camera pipeline: four kinds of threads, each with one job.
 So a slow Telegram upload or a slow YOLO frame never freezes the display.
 """
 import cv2
+import os
 import queue
+import sys
 import threading
 import time
 import numpy as np
@@ -35,6 +37,9 @@ annotated_lock = threading.Lock()
 
 # inference thread -> alert thread
 alert_queue = queue.Queue(maxsize=ALERT_QUEUE_SIZE)
+
+# On Linux without a desktop (e.g. a Raspberry Pi service) there is no screen to open a window on
+HAS_SCREEN = sys.platform != "linux" or bool(os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
 
 stop_event = threading.Event()  # set when the user presses Q
 ai_fps     = 0.0                # frames analysed per second (shown on the status tile)
@@ -180,15 +185,26 @@ def start_streams(labels=None, on_alert=None):
     for i, url in enumerate(RTSP_STREAMS):
         threading.Thread(target=capture_stream, args=(i, url),
                          name=f"capture-{i+1}", daemon=True).start()
-    threading.Thread(target=inference_loop, args=(labels,),
-                     name="inference", daemon=True).start()
+    inference = threading.Thread(target=inference_loop, args=(labels,),
+                                 name="inference", daemon=True)
+    inference.start()
     if on_alert:
         threading.Thread(target=alert_worker, args=(on_alert,),
                          name="alert", daemon=True).start()
 
-    print("\n[GRID] Opening display window — press Q to quit\n")
+    if HAS_SCREEN:
+        print("\n[GRID] Opening display window — press Q to quit\n")
+    else:
+        print("\n[GRID] No screen found, running without a window — press Ctrl+C to quit\n")
 
     while True:
+        # without detection the program is useless: exit with an error so systemd restarts it
+        if not inference.is_alive():
+            sys.exit("[AI] ❌ Detection stopped unexpectedly")
+        if not HAS_SCREEN:
+            time.sleep(1)
+            continue
+
         grid    = build_grid(labels)
         display = cv2.resize(grid, (1280, 720))
         cv2.imshow("AI Surveillance", display)
