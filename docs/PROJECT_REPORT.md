@@ -25,7 +25,7 @@ and their video never leaves their device.
 |---|---|
 | Cameras | 3 (CP Plus DVR, RTSP) |
 | Model | YOLOv8n (Ultralytics), person class only |
-| Alerts | Telegram photo, one per visit on each camera |
+| Alerts | Telegram photo when someone arrives, per camera |
 | Live view | 2×2 grid (3 cameras + status tile), 1280×720 |
 | Public demo | Static Hugging Face Space, runs on the visitor's GPU |
 
@@ -50,7 +50,8 @@ anything. The goal was to:
 - **Person detection:** YOLOv8n with a confidence threshold of 0.5. Green boxes
   with "Person NN%", and a red border on any camera that sees someone.
 - **Telegram alerts:** an annotated snapshot sent to my phone when a person
-  arrives. Someone who stays in view triggers only one alert, so I don't get spammed.
+  arrives, even if someone else is already in view. Someone who stays in view
+  triggers only one alert, so I don't get spammed.
 - **Telegram bot commands:**
   - `/fetch` asks for a date, camera and time, then downloads that recording
     from the DVR with FFmpeg and sends it to the chat.
@@ -132,8 +133,8 @@ sequenceDiagram
 2. YOLOv8n (`yolov8n.pt`, ~6 MB) runs on the tile and returns boxes for 80 object types.
 3. Only **person** boxes with confidence **≥ 0.5** are kept.
 4. Each person gets a green box and a "Person NN%" label, and the tile gets a red border.
-5. If a person is found and that camera had seen nobody for at least **4 s**
-   (`ABSENCE_RESET` in `config.py`), it counts as a new visit and an alert is queued.
+5. If the camera sees more people at once than it has in the last **4 s**
+   (`ABSENCE_RESET` in `config.py`), someone has arrived and an alert is queued.
 
 ---
 
@@ -246,7 +247,7 @@ browser-playable H.264 video with `imageio-ffmpeg`.
 ai-surveillance/
 ├── main.py              # starts the Telegram bot thread and the camera pipeline
 ├── stream.py            # capture / inference / alert threads + display grid
-├── detector.py          # YOLOv8n person detection + one alert per visit
+├── detector.py          # YOLOv8n person detection + alerts on arrival
 ├── notifier.py          # Telegram alerts and the /fetch /status /cancel bot
 ├── clipper.py           # downloads DVR recordings with FFmpeg (credentials redacted in logs)
 ├── config.py            # reads settings and secrets from .env
@@ -282,8 +283,8 @@ Needs FFmpeg installed for `/fetch`.
 
 - **No tracking:** the system counts people per frame, not unique people over time.
   Adding a tracker (for example ByteTrack) would allow "3 different people passed".
-  It also means a second person who arrives while the first is still in view, or within
-  4 s of them leaving, does not trigger a new alert.
+  It also means that if one person leaves and another arrives within 4 s, the count
+  doesn't go up, so there is no new alert.
 - **Clip length mismatch:** `/fetch` records 2 minutes (`-t 120` in `clipper.py`),
   while the bot message and `CLIP_DURATION` say 15 minutes. These should be unified.
 - **Small bug in `notifier.py`:** if saving the alert photo fails, the cleanup code
