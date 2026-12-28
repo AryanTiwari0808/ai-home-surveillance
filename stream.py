@@ -21,6 +21,8 @@ from detector import detect
 
 CELL_SIZE        = (640, 360)  # each camera tile in the grid
 RECONNECT_DELAY  = 1.0         # seconds to wait before reconnecting a dropped camera
+STARTUP_RETRY    = 30.0        # seconds between tries for a camera that has never connected
+                               # (slow on purpose: many DVRs lock the login after repeated failures)
 ALERT_QUEUE_SIZE = 10          # if Telegram is down, extra alerts are dropped, not piled up
 
 # capture threads -> inference thread (one lock per camera)
@@ -45,20 +47,29 @@ def _label(labels, i):
 # ── capture thread: one per camera ────────────────────────────
 def capture_stream(index, url):
     cap = cv2.VideoCapture(url)
-    if not cap.isOpened():
-        # never print the URL: it contains the DVR username and password
-        print(f"[CAM {index+1}] ❌ Could not open stream (check DVR_IP / DVR_USER / DVR_PASS in .env)")
-        return
-    print(f"[CAM {index+1}] ✅ Stream connected")
+    ever_connected = False
+    was_up         = True  # so each outage is printed once, not on every retry
     while not stop_event.is_set():
         ret, frame = cap.read()
         if not ret:
             with locks[index]:
                 frames[index] = None  # don't keep showing the last frame as if it were live
-            print(f"[CAM {index+1}] ⚠ Frame grab failed, retrying in {RECONNECT_DELAY:.0f}s...")
-            time.sleep(RECONNECT_DELAY)  # don't spin a CPU core while the camera is down
+            delay = RECONNECT_DELAY if ever_connected else STARTUP_RETRY
+            if was_up:
+                # never print the URL: it contains the DVR username and password
+                if ever_connected:
+                    print(f"[CAM {index+1}] ⚠ Stream lost, retrying every {delay:.0f}s...")
+                else:
+                    print(f"[CAM {index+1}] ❌ Could not open stream, retrying every {delay:.0f}s "
+                          "(check DVR_IP / DVR_USER / DVR_PASS in .env)")
+            was_up = False
+            if stop_event.wait(delay):  # don't spin a CPU core while the camera is down
+                break
             cap.open(url)
             continue
+        if not (ever_connected and was_up):
+            print(f"[CAM {index+1}] ✅ Stream connected")
+        ever_connected = was_up = True
         with locks[index]:
             frames[index] = frame
     cap.release()

@@ -48,7 +48,7 @@ anything. The goal was to:
 
 - **Live multi-camera monitoring:** 3 RTSP streams processed at the same time.
 - **Person detection:** YOLOv8n with a confidence threshold of 0.5. Green boxes
-  with "Person NN%", and a red border on any camera that sees someone.
+  with "Person NN%", and a red border on any camera with a confirmed person.
 - **Telegram alerts:** an annotated snapshot sent to my phone when a person
   arrives, even if someone else is already in view. Someone who stays in view
   triggers only one alert, so I don't get spammed.
@@ -101,6 +101,7 @@ flowchart LR
 - The alert queue is **bounded (10)**. If Telegram is down, new alerts are dropped
   instead of piling up in memory.
 - A dropped camera waits **1 s** before reconnecting instead of retrying in a tight loop.
+  A camera that is offline at startup is retried every **30 s**.
 - The status tile shows a live **"AI: N frames/s"** counter.
 
 ### Telegram `/fetch` flow
@@ -132,8 +133,10 @@ sequenceDiagram
 1. Each frame is resized to a **640×360** tile.
 2. YOLOv8n (`yolov8n.pt`, ~6 MB) runs on the tile and returns boxes for 80 object types.
 3. Only **person** boxes with confidence **≥ 0.5** are kept.
-4. Each person gets a green box and a "Person NN%" label, and the tile gets a red border.
-5. If the camera sees more people at once than it has in the last **4 s**
+4. Each person gets a green box and a "Person NN%" label. The tile gets a red border once a person is confirmed.
+5. A person counts as confirmed after appearing in **3** analysed frames in a row
+   (`CONFIRM_FRAMES` in `config.py`), which filters out one-frame mistakes such as shadows.
+6. If there are more confirmed people at once than in the last **4 s**
    (`ABSENCE_RESET` in `config.py`), someone has arrived and an alert is queued.
 
 ---
