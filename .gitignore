@@ -23,6 +23,7 @@ env/
 
 # --- added: recordings and video ---
 recordings/
+offline_alerts/
 *.mkv
 *.mov
 

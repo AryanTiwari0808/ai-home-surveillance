@@ -31,6 +31,15 @@ RTSP Protocol, Threading
    (`.env` is git-ignored, so secrets never reach GitHub; `config.py` reads them from there)
 5. Run: python main.py
 
+### Start automatically on a Raspberry Pi
+This starts the program at boot and restarts it if it crashes. Run it once, after the setup
+above, with the packages installed in a virtual environment named `venv`:
+```bash
+bash deploy/install_service.sh
+```
+Live log: `journalctl -u home-surveillance -f`. Stop: `sudo systemctl stop home-surveillance`.
+Turn off auto-start: `sudo systemctl disable --now home-surveillance`.
+
 ## Try the detection without cameras
 Two demos show only the person-detection part, with no cameras, RTSP or Telegram needed:
 

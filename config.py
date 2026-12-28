@@ -25,7 +25,8 @@ DVR_PASS           = _require("DVR_PASS")
 
 # ── Detection settings ────────────────────────────────────────
 CONFIDENCE_THRESHOLD = 0.5  # 0.0 to 1.0
-ALERT_COOLDOWN       = 30   # seconds between repeated alerts
+ABSENCE_RESET        = 4    # seconds a person must be gone before their return counts as a new arrival
+CONFIRM_FRAMES       = 3    # analysed frames in a row a person must appear in before we alert (use 2 if AI runs below ~3 fps per camera)
 
 # ── DVR settings for recording fetch ─────────────────────────
 DVR_CHANNELS = {

@@ -25,7 +25,7 @@ and their video never leaves their device.
 |---|---|
 | Cameras | 3 (CP Plus DVR, RTSP) |
 | Model | YOLOv8n (Ultralytics), person class only |
-| Alerts | Telegram photo, 30 s cooldown per camera |
+| Alerts | Telegram photo when someone arrives, per camera |
 | Live view | 2×2 grid (3 cameras + status tile), 1280×720 |
 | Public demo | Static Hugging Face Space, runs on the visitor's GPU |
 
@@ -48,9 +48,10 @@ anything. The goal was to:
 
 - **Live multi-camera monitoring:** 3 RTSP streams processed at the same time.
 - **Person detection:** YOLOv8n with a confidence threshold of 0.5. Green boxes
-  with "Person NN%", and a red border on any camera that sees someone.
-- **Telegram alerts:** an annotated snapshot sent to my phone, with a 30-second
-  cooldown per camera so I don't get spammed.
+  with "Person NN%", and a red border on any camera with a confirmed person.
+- **Telegram alerts:** an annotated snapshot sent to my phone when a person
+  arrives, even if someone else is already in view. Someone who stays in view
+  triggers only one alert, so I don't get spammed.
 - **Telegram bot commands:**
   - `/fetch` asks for a date, camera and time, then downloads that recording
     from the DVR with FFmpeg and sends it to the chat.
@@ -85,21 +86,25 @@ flowchart LR
 
     DVR --> C1 & C2 & C3 --> F --> I
     I --> A --> M
-    I -- person found + cooldown passed --> Q --> AL --> TG
+    I -- person just arrived --> Q --> AL --> TG
 ```
 
 | Thread | Job | Why it is separate |
 |---|---|---|
 | Capture (one per camera) | Reads frames nonstop and keeps only the **latest** one | Slow detection never builds a backlog of old frames |
-| Inference (one) | Runs `detect()` on each camera's latest frame | The YOLO model and the alert cooldown are used by one thread only, so no sharing problems |
+| Inference (one) | Runs `detect()` on each camera's latest frame | The YOLO model and the per-camera last-seen times are used by one thread only, so no sharing problems |
 | Alert (one) | Sends queued alerts to Telegram | An upload can take seconds; it must not freeze anything |
 | Main | Builds the grid and shows the window | OpenCV windows must run on the main thread |
 
 **Design details**
 - Each camera's frame is protected by its own lock. The annotated frames share one lock.
-- The alert queue is **bounded (10)**. If Telegram is down, new alerts are dropped
-  instead of piling up in memory.
+- The alert queue is **bounded (10)**, so alerts can't pile up in memory.
+- **Internet outages:** detection only needs the local network, so it keeps running. Alerts
+  are saved to disk, and when Telegram is reachable again each camera sends one summary:
+  how many people were detected, the first and last times, and up to 4 photos (first, two
+  from the middle, last).
 - A dropped camera waits **1 s** before reconnecting instead of retrying in a tight loop.
+  A camera that is offline at startup is retried every **30 s**.
 - The status tile shows a live **"AI: N frames/s"** counter.
 
 ### Telegram `/fetch` flow
@@ -131,9 +136,11 @@ sequenceDiagram
 1. Each frame is resized to a **640×360** tile.
 2. YOLOv8n (`yolov8n.pt`, ~6 MB) runs on the tile and returns boxes for 80 object types.
 3. Only **person** boxes with confidence **≥ 0.5** are kept.
-4. Each person gets a green box and a "Person NN%" label, and the tile gets a red border.
-5. If a person is found and **30 s** have passed since that camera's last alert,
-   an alert is queued.
+4. Each person gets a green box and a "Person NN%" label. The tile gets a red border once a person is confirmed.
+5. A person counts as confirmed after appearing in **3** analysed frames in a row
+   (`CONFIRM_FRAMES` in `config.py`), which filters out one-frame mistakes such as shadows.
+6. If there are more confirmed people at once than in the last **4 s**
+   (`ABSENCE_RESET` in `config.py`), someone has arrived and an alert is queued.
 
 ---
 
@@ -246,7 +253,7 @@ browser-playable H.264 video with `imageio-ffmpeg`.
 ai-surveillance/
 ├── main.py              # starts the Telegram bot thread and the camera pipeline
 ├── stream.py            # capture / inference / alert threads + display grid
-├── detector.py          # YOLOv8n person detection + alert cooldown
+├── detector.py          # YOLOv8n person detection + alerts on arrival
 ├── notifier.py          # Telegram alerts and the /fetch /status /cancel bot
 ├── clipper.py           # downloads DVR recordings with FFmpeg (credentials redacted in logs)
 ├── config.py            # reads settings and secrets from .env
@@ -254,6 +261,7 @@ ai-surveillance/
 ├── requirements.txt
 ├── demo/                # Gradio demo (run locally)
 ├── demo-web/            # browser demo (deployed to Hugging Face)
+├── deploy/              # installs the auto-start service on a Raspberry Pi
 ├── docs/                # demo GIF and this report
 └── LICENSE              # AGPL-3.0
 ```
@@ -272,6 +280,8 @@ python main.py              # press Q in the window to quit
 ```
 Needs FFmpeg installed for `/fetch`.
 
+**Raspberry Pi (starts at boot, restarts after a crash):** `bash deploy/install_service.sh`
+
 **Gradio demo:** `pip install -r demo\requirements.txt`, then `cd demo` and `python app.py`, and open http://127.0.0.1:7860
 
 **Browser demo:** `cd demo-web`, then `python -m http.server 8000`, and open http://127.0.0.1:8000
@@ -282,10 +292,10 @@ Needs FFmpeg installed for `/fetch`.
 
 - **No tracking:** the system counts people per frame, not unique people over time.
   Adding a tracker (for example ByteTrack) would allow "3 different people passed".
+  It also means that if one person leaves and another arrives within 4 s, the count
+  doesn't go up, so there is no new alert.
 - **Clip length mismatch:** `/fetch` records 2 minutes (`-t 120` in `clipper.py`),
   while the bot message and `CLIP_DURATION` say 15 minutes. These should be unified.
-- **Small bug in `notifier.py`:** if saving the alert photo fails, the cleanup code
-  uses a variable that was never created.
 - **The threaded pipeline** has been tested with sample videos, not yet with the live cameras.
 - **The browser demo** was tested in Chrome. Firefox and Safari use the slower CPU fallback.
 - **Raspberry Pi:** an earlier version ran on a Raspberry Pi 4 for about 3-4 months. It is currently offline because of problems with the Pi.
