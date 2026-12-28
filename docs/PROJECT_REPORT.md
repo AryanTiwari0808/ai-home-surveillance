@@ -98,8 +98,11 @@ flowchart LR
 
 **Design details**
 - Each camera's frame is protected by its own lock. The annotated frames share one lock.
-- The alert queue is **bounded (10)**. If Telegram is down, new alerts are dropped
-  instead of piling up in memory.
+- The alert queue is **bounded (10)**, so alerts can't pile up in memory.
+- **Internet outages:** detection only needs the local network, so it keeps running. Alerts
+  are saved to disk, and when Telegram is reachable again each camera sends one summary:
+  how many people were detected, the first and last times, and up to 4 photos (first, two
+  from the middle, last).
 - A dropped camera waits **1 s** before reconnecting instead of retrying in a tight loop.
   A camera that is offline at startup is retried every **30 s**.
 - The status tile shows a live **"AI: N frames/s"** counter.
@@ -290,8 +293,6 @@ Needs FFmpeg installed for `/fetch`.
   doesn't go up, so there is no new alert.
 - **Clip length mismatch:** `/fetch` records 2 minutes (`-t 120` in `clipper.py`),
   while the bot message and `CLIP_DURATION` say 15 minutes. These should be unified.
-- **Small bug in `notifier.py`:** if saving the alert photo fails, the cleanup code
-  uses a variable that was never created.
 - **The threaded pipeline** has been tested with sample videos, not yet with the live cameras.
 - **The browser demo** was tested in Chrome. Firefox and Safari use the slower CPU fallback.
 - **Raspberry Pi:** an earlier version ran on a Raspberry Pi 4 for about 3-4 months. It is currently offline because of problems with the Pi.

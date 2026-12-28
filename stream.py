@@ -23,7 +23,7 @@ CELL_SIZE        = (640, 360)  # each camera tile in the grid
 RECONNECT_DELAY  = 1.0         # seconds to wait before reconnecting a dropped camera
 STARTUP_RETRY    = 30.0        # seconds between tries for a camera that has never connected
                                # (slow on purpose: many DVRs lock the login after repeated failures)
-ALERT_QUEUE_SIZE = 10          # if Telegram is down, extra alerts are dropped, not piled up
+ALERT_QUEUE_SIZE = 10          # if alerts can't be handled fast enough, extra ones are dropped, not piled up
 
 # capture threads -> inference thread (one lock per camera)
 frames = [None] * len(RTSP_STREAMS)
