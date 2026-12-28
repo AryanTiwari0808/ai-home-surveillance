@@ -1,13 +1,13 @@
 import cv2
 import time
 from ultralytics import YOLO
-from config import CONFIDENCE_THRESHOLD, ALERT_COOLDOWN
+from config import CONFIDENCE_THRESHOLD, ABSENCE_RESET
 
 # loads YOLOv8 nano — smallest/fastest model, good for laptop CPU
 model = YOLO("yolov8n.pt")  # auto downloads on first run (~6MB)
 
-# tracks last alert time per camera so we don't spam notifications
-last_alert_time = {}
+# tracks when a person was last seen per camera, so we alert once per visit
+last_seen = {}
 
 def detect(frame, camera_index):
     """
@@ -15,7 +15,7 @@ def detect(frame, camera_index):
     Returns:
         annotated_frame  — frame with detection boxes drawn on it
         person_detected  — True if a person was found with enough confidence
-        should_alert     — True if cooldown has passed and we should notify
+        should_alert     — True if a person just arrived (none seen for ABSENCE_RESET seconds)
     """
     results = model(frame, verbose=False)[0]
 
@@ -40,12 +40,13 @@ def detect(frame, camera_index):
                         cv2.FONT_HERSHEY_SIMPLEX,
                         0.6, (0, 255, 0), 2)
 
-            # check cooldown — don't alert more than once per interval
-            now       = time.time()
-            last_time = last_alert_time.get(camera_index, 0)
-            if now - last_time >= ALERT_COOLDOWN:
-                should_alert = True
-                last_alert_time[camera_index] = now
+    # alert on arrival only: someone who stays in view keeps refreshing last_seen
+    if person_detected:
+        now = time.time()
+        gap = now - last_seen.get(camera_index, 0)
+        last_seen[camera_index] = now
+        if gap >= ABSENCE_RESET:
+            should_alert = True
 
     # red border on the whole cell if person detected
     if person_detected:

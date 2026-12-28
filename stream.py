@@ -63,7 +63,7 @@ def capture_stream(index, url):
 
 
 # ── inference thread: the only place detect() runs ───────────
-# (so the YOLO model and the alert cooldown in detector.py are never shared between threads)
+# (so the YOLO model and the last-seen times in detector.py are never shared between threads)
 def inference_loop(labels):
     global ai_fps
     while not stop_event.is_set():
