@@ -25,7 +25,7 @@ DVR_PASS           = _require("DVR_PASS")
 
 # ── Detection settings ────────────────────────────────────────
 CONFIDENCE_THRESHOLD = 0.5  # 0.0 to 1.0
-ABSENCE_RESET        = 10   # seconds with no person before the next sighting counts as a new visit
+ABSENCE_RESET        = 4    # seconds with no person before the next sighting counts as a new visit
 
 # ── DVR settings for recording fetch ─────────────────────────
 DVR_CHANNELS = {

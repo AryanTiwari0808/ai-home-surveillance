@@ -132,7 +132,7 @@ sequenceDiagram
 2. YOLOv8n (`yolov8n.pt`, ~6 MB) runs on the tile and returns boxes for 80 object types.
 3. Only **person** boxes with confidence **≥ 0.5** are kept.
 4. Each person gets a green box and a "Person NN%" label, and the tile gets a red border.
-5. If a person is found and that camera had seen nobody for at least **10 s**
+5. If a person is found and that camera had seen nobody for at least **4 s**
    (`ABSENCE_RESET` in `config.py`), it counts as a new visit and an alert is queued.
 
 ---
@@ -283,7 +283,7 @@ Needs FFmpeg installed for `/fetch`.
 - **No tracking:** the system counts people per frame, not unique people over time.
   Adding a tracker (for example ByteTrack) would allow "3 different people passed".
   It also means a second person who arrives while the first is still in view, or within
-  10 s of them leaving, does not trigger a new alert.
+  4 s of them leaving, does not trigger a new alert.
 - **Clip length mismatch:** `/fetch` records 2 minutes (`-t 120` in `clipper.py`),
   while the bot message and `CLIP_DURATION` say 15 minutes. These should be unified.
 - **Small bug in `notifier.py`:** if saving the alert photo fails, the cleanup code
