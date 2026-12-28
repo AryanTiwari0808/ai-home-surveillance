@@ -53,6 +53,8 @@ def capture_stream(index, url):
     while not stop_event.is_set():
         ret, frame = cap.read()
         if not ret:
+            with locks[index]:
+                frames[index] = None  # don't keep showing the last frame as if it were live
             print(f"[CAM {index+1}] ⚠ Frame grab failed, retrying in {RECONNECT_DELAY:.0f}s...")
             time.sleep(RECONNECT_DELAY)  # don't spin a CPU core while the camera is down
             cap.open(url)
@@ -66,14 +68,22 @@ def capture_stream(index, url):
 # (so the YOLO model and the last-seen times in detector.py are never shared between threads)
 def inference_loop(labels):
     global ai_fps
+    analysed = [None] * len(RTSP_STREAMS)  # last raw frame analysed, per camera
     while not stop_event.is_set():
         started   = time.perf_counter()
         processed = 0
         for i in range(len(RTSP_STREAMS)):
             with locks[i]:
-                frame = frames[i].copy() if frames[i] is not None else None
+                frame = frames[i]  # safe without a copy: each read() makes a new frame
             if frame is None:
+                with annotated_lock:
+                    annotated[i] = None  # camera is down: show "connecting..."
                 continue
+            # Only analyse new frames. Re-reading a frozen one would keep a person "in view"
+            # while the camera is down, and hide whoever is there when it comes back.
+            if frame is analysed[i]:
+                continue
+            analysed[i] = frame
 
             cell = cv2.resize(frame, CELL_SIZE)
             cell, person_detected, should_alert = detect(cell, i)
@@ -88,7 +98,7 @@ def inference_loop(labels):
                     print(f"[ALERT] ⚠ Alert queue full, dropped alert for CAM {i+1}")
 
         if processed == 0:
-            time.sleep(0.05)  # no camera connected yet
+            time.sleep(0.005)  # no new frames yet
             continue
         ai_fps = processed / (time.perf_counter() - started)
 
